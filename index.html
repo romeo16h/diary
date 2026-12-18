@@ -211,8 +211,11 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
     <button class="set-row" id="doBackup">حفظ نسخة احتياطية<small id="lastBackup"></small></button>
     <button class="set-row" id="doRestore">استرجاع من نسخة احتياطية<small>يضيف الكتابات اللي في الملف، وما يحذف شي موجود</small></button>
     <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+    <p style="font-size:15px;color:#555;margin:18px 2px 8px">الكتب الأصلية (PDF)</p>
+    <div id="origList"></div>
+    <p class="hint" style="margin:-2px 0 16px;line-height:1.7">إذا حطيت الأصل، زر PDF يطلع لك الكتاب الأصلي بشكله، وأي كتابة جديدة تنضاف في آخره.</p>
     <button class="set-row" id="setPoet">اسم الشاعر<small id="poetNow"></small></button>
-    <p class="hint" style="margin-top:20px;line-height:1.8">كتاباتك محفوظة في هذا الجهاز فقط.<br>احفظ نسخة احتياطية بين فترة وفترة، وخلها في الملفات أو iCloud.</p>
+    <p class="hint" style="margin-top:20px;line-height:1.8">الإصدار ٤<br>كتاباتك محفوظة في هذا الجهاز فقط.<br>احفظ نسخة احتياطية بين فترة وفترة، وخلها في الملفات أو iCloud.</p>
   </div>
 </section>
 
@@ -391,12 +394,11 @@ function renderBooks(){
   const L=$('#bookList'); L.innerHTML='';
   for(const key of ['diary','diwan','picks']){
     const B=BOOKS[key], list=bookEntries(key);
-    const row=el('button','book');
+    const row=el('div','book'); row.setAttribute('role','button');
     const c=el('div','cover',B.letter); c.style.background=B.cover; c.style.color=B.ink;
     const mid=el('div'); mid.style.flex='1';
     mid.append(el('div','t',B.name), el('div','s', list.length ? (new Intl.NumberFormat(LOC).format(list.length)+(key==='diary'?' مذكرة':' قصيدة')+' · آخر إضافة '+fShort(new Date(list[0].created))) : (key==='picks'?'اختر قصائد من الديوان بالنجمة':'لسا فاضي')));
-    const p=el('span','pdf','PDF');
-    p.setAttribute('role','button');
+    const p=el('button','pdf','PDF');
     p.addEventListener('click', ev=>{ ev.stopPropagation(); ev.preventDefault(); printBook(key); });
     row.append(c,mid,p);
     row.addEventListener('click', ()=>openBook(key));
@@ -489,6 +491,76 @@ function startEdit(e){
 }
 
 /* ---------- PDF (print) ---------- */
+/* ---------- original books (kept only on this phone) ---------- */
+const ORIG_N = {diary:65, diwan:58, picks:34};
+function isOrig(e, key){
+  if(!String(e.id).startsWith('imp-')) return false;
+  if(key==='picks') return e.pick && (e.pickOrder??-1) >= 0 && e.pickOrder < ORIG_N.picks;
+  return true;
+}
+async function getOrig(key){ const v=await kvGet('orig:'+key); return v && v.bytes ? v : null; }
+function pdfInfo(u8){
+  const dec=new TextDecoder('latin1');
+  const tail=dec.decode(u8.subarray(Math.max(0,u8.length-1024)));
+  const m=tail.match(/startxref\s+(\d+)\s+%%EOF\s*$/); if(!m) throw 'bad';
+  const sx=+m[1];
+  const xs=dec.decode(u8.subarray(sx));
+  if(!xs.startsWith('xref')) throw 'unsupported';
+  const offs={}; const lines=xs.split(/\r\n|\r|\n/); let k=1;
+  while(k<lines.length && !lines[k].startsWith('trailer')){
+    const h=lines[k].trim().split(/\s+/); if(h.length===2){ let n=+h[0]; const c=+h[1]; for(let j=1;j<=c;j++){ const e=lines[k+j].trim().split(/\s+/); if(e[2]==='n') offs[n]=+e[0]; n++; } k+=c+1; } else k++;
+  }
+  const tr=xs.slice(xs.indexOf('trailer'));
+  const size=+tr.match(/\/Size\s+(\d+)/)[1], root=+tr.match(/\/Root\s+(\d+)\s+0\s+R/)[1];
+  const info=(tr.match(/\/Info\s+\d+\s+0\s+R/)||[''])[0], id=(tr.match(/\/ID\s*\[[^\]]*\]/)||[''])[0];
+  const readObj=n=>{ const o=offs[n]; const s=dec.decode(u8.subarray(o, Math.min(u8.length,o+60000))); return s.slice(0, s.indexOf('endobj')); };
+  const pagesNum=+readObj(root).match(/\/Pages\s+(\d+)\s+0\s+R/)[1];
+  const pobj=readObj(pagesNum);
+  const dict=pobj.slice(pobj.indexOf('<<'), pobj.lastIndexOf('>>')+2);
+  const count=+dict.match(/\/Count\s+(\d+)/)[1];
+  return {sx,size,root,info,id,pagesNum,dict,count};
+}
+function appendToPdf(u8, imgs){
+  const I=pdfInfo(u8); const enc=new TextEncoder();
+  const parts=[u8]; let len=u8.length; const offs={};
+  const push=x=>{ const b=typeof x==='string'?enc.encode(x):x; parts.push(b); len+=b.length; };
+  push('\n');
+  const obj=(n,fn)=>{ offs[n]=len; push(n+' 0 obj\n'); fn(); push('\nendobj\n'); };
+  const W=420, H=594.96; let n=I.size; const kids=[];
+  imgs.forEach(im=>{
+    const p=n++, c=n++, x=n++; kids.push(p+' 0 R');
+    obj(p,()=>push('<< /Type /Page /Parent '+I.pagesNum+' 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /XObject << /Im0 '+x+' 0 R >> >> /Contents '+c+' 0 R >>'));
+    const cs='q '+W+' 0 0 '+H+' 0 0 cm /Im0 Do Q';
+    obj(c,()=>{ push('<< /Length '+cs.length+' >>\nstream\n'); push(cs); push('\nendstream'); });
+    obj(x,()=>{ push('<< /Type /XObject /Subtype /Image /Width '+im.w+' /Height '+im.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+im.bytes.length+' >>\nstream\n'); push(im.bytes); push('\nendstream'); });
+  });
+  const nd=I.dict.replace(/\/Kids\s*\[([^\]]*)\]/, (m,a)=>'/Kids ['+a.trim()+' '+kids.join(' ')+']').replace(/\/Count\s+\d+/, '/Count '+(I.count+imgs.length));
+  obj(I.pagesNum,()=>push(nd));
+  const xref=len; const pad=v=>String(v).padStart(10,'0')+' 00000 n \n';
+  let x='xref\n'+I.pagesNum+' 1\n'+pad(offs[I.pagesNum])+I.size+' '+(n-I.size)+'\n';
+  for(let k=I.size;k<n;k++) x+=pad(offs[k]);
+  push(x); push('trailer\n<< /Size '+n+' /Root '+I.root+' 0 R '+I.info+' '+I.id+' /Prev '+I.sx+' >>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(parts,{type:'application/pdf'});
+}
+async function addOrig(key, file){
+  const buf=new Uint8Array(await file.arrayBuffer());
+  let info; try{ info=pdfInfo(buf); }catch(_){ toast('هذا الملف ما أقدر أقراه'); return; }
+  await kvSet('orig:'+key, {bytes:buf, pages:info.count, name:file.name, added:Date.now()});
+  toast('انحفظ الأصل ('+toAr(info.count)+' صفحة)'); renderOrigs();
+}
+async function renderOrigs(){
+  const box=$('#origList'); if(!box) return; box.innerHTML='';
+  for(const key of ['diary','diwan','picks']){
+    const o=await getOrig(key);
+    const b=el('button','set-row', BOOKS[key].name);
+    b.append(el('small',null, o ? ('الأصل محفوظ · '+toAr(o.pages)+' صفحة. اضغط لتغييره') : 'اضغط واختر ملف الـPDF الأصلي'));
+    const inp=document.createElement('input'); inp.type='file'; inp.accept='application/pdf,.pdf'; inp.hidden=true;
+    inp.addEventListener('change', ()=>{ const f=inp.files[0]; inp.value=''; if(f) addOrig(key,f); });
+    b.addEventListener('click', ()=>inp.click());
+    box.append(b, inp);
+  }
+}
+
 /* ---------- PDF (built in the app, works on iPhone) ---------- */
 const PW=559, PH=794, SC=1.6, TOP=62, BOTTOM=PH-58, SIDE=46, CW=PW-SIDE*2;
 const SERIF='"Amiri","Noto Naskh Arabic","Geeza Pro","Times New Roman",serif';
@@ -506,7 +578,7 @@ function wrapText(text,size,bold,maxW){
 }
 function textW(text,size,bold){ const c=mctx(); c.font=fnt(size,bold); return c.measureText(text).width; }
 
-function layoutBook(key, list){
+function layoutBook(key, list, numStart=1){
   const pages=[]; let pg=null, y=TOP; const starts=[];
   const newPage=()=>{ pg={ops:[]}; pages.push(pg); y=TOP; };
   const need=h=>{ if(!pg || y+h>BOTTOM) newPage(); };
@@ -534,7 +606,7 @@ function layoutBook(key, list){
     }
   };
   list.forEach((e,i)=>{
-    const n=i+1;
+    const n=i+numStart;
     if(key==='diary'){
       newPage(); starts.push(pages.length-1);
       center('المذكرة '+toAr(n),11,{color:GRAY,lh:24});
@@ -597,7 +669,7 @@ function coverPage(key, list){
   return {ops, cover:true};
 }
 
-function drawPage(ctx, page, idx, total, key, pnum){
+function drawPage(ctx, page, idx, total, key, pnum, pageNo){
   ctx.setTransform(SC,0,0,SC,0,0);
   ctx.fillStyle = page.cover ? '#F6ECD9' : '#ffffff'; ctx.fillRect(0,0,PW,PH);
   ctx.direction='rtl';
@@ -611,7 +683,7 @@ function drawPage(ctx, page, idx, total, key, pnum){
   if(!page.cover){
     ctx.font=fnt(10); ctx.fillStyle='#a8977f'; ctx.textAlign='center';
     ctx.fillText(BOOKS[key].name,PW/2,34);
-    ctx.fillText(toAr(idx+1),PW/2,PH-26);
+    ctx.fillText(toAr(pageNo||idx+1),PW/2,PH-26);
   }
 }
 
@@ -649,6 +721,31 @@ async function printBook(key){
   try{
     try{ await Promise.all([document.fonts.load('16px Amiri'),document.fonts.load('bold 16px Amiri')]); }catch(_){}
     await new Promise(r=>setTimeout(r,30));
+    const orig=await getOrig(key);
+    if(orig){
+      let fresh=list.filter(e=>!isOrig(e,key));
+      if(key==='diwan') fresh.sort((a,b)=>a.created-b.created);
+      if(key==='picks') fresh.sort((a,b)=>(b.pickOrder??0)-(a.pickOrder??0));
+      let pdf;
+      if(!fresh.length){ pdf=new Blob([orig.bytes],{type:'application/pdf'}); }
+      else {
+        const {pages}=layoutBook(key,fresh,ORIG_N[key]+1);
+        const cv=document.createElement('canvas'); cv.width=Math.round(PW*SC); cv.height=Math.round(PH*SC);
+        const ctx=cv.getContext('2d'); const imgs=[];
+        for(let i=0;i<pages.length;i++){
+          if(!$('#pdfSheet').classList.contains('on')) throw 'cancel';
+          drawPage(ctx,pages[i],i,pages.length,key,null,orig.pages+i+1);
+          const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.85));
+          imgs.push({bytes:new Uint8Array(await blob.arrayBuffer()), w:cv.width, h:cv.height});
+        }
+        pdf=appendToPdf(orig.bytes, imgs);
+      }
+      pdfFile=new File([pdf], BOOKS[key].name+'.pdf', {type:'application/pdf'});
+      $('#pdfTitle').textContent=BOOKS[key].name+' جاهز';
+      $('#pdfProg').textContent='الكتاب الأصلي'+(fresh.length?(' + '+toAr(fresh.length)+(key==='diary'?' مذكرة جديدة':' قصيدة جديدة')):'');
+      $('#pdfSave').hidden=false; $('#pdfClose').textContent='إغلاق';
+      return;
+    }
     const {pages, starts}=layoutBook(key,list);
     let toc=tocPages(key,list,starts,0);
     const all=[coverPage(key,list), ...toc, ...pages];
@@ -721,7 +818,7 @@ function renderSettings(){
   $('#poetNow').textContent = settings.poet;
 }
 $('#setPoet').addEventListener('click', ()=>{ const v=prompt('اسم الشاعر اللي يطلع تحت القصايد', settings.poet); if(v && v.trim()){ settings.poet=v.trim(); saveSettings(); renderSettings(); $('#poetName').textContent=settings.poet; } });
-$('#toSettings').addEventListener('click', ()=>{ renderSettings(); show('settings'); });
+$('#toSettings').addEventListener('click', ()=>{ renderSettings(); renderOrigs(); show('settings'); });
 $('#setBack').addEventListener('click', ()=>{ renderBooks(); show('books'); });
 
 /* ---------- start ---------- */
@@ -736,7 +833,11 @@ $('#setBack').addEventListener('click', ()=>{ renderBooks(); show('books'); });
     setMode(d.mode==='poem'?'poem':'prose');
   } else setMode('prose');
   tick();
-  if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+  if('serviceWorker' in navigator){
+    const had=!!navigator.serviceWorker.controller; let reloaded=false;
+    navigator.serviceWorker.addEventListener('controllerchange', ()=>{ if(had && !reloaded){ reloaded=true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});
+  }
 })();
 })();
 </script>
