@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FAEEDA">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="دفتري">
+<title>دفتري</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FAEEDA; --paper-line:#F3D9A8; --ink:#412402; --ink-2:#854F0B; --ink-3:#BA7517;
+  --brown:#633806; --border:#EF9F27; --teal:#E1F5EE; --teal-ink:#085041; --violet:#EEEDFE; --violet-ink:#3C3489;
+  --white:#fff; --gray:#777; --danger:#A32D2D;
+  --serif:"Amiri","Noto Naskh Arabic","Geeza Pro",serif;
+  --sans:"Tajawal",-apple-system,"SF Arabic","Segoe UI",sans-serif;
+  --safe-top:env(safe-area-inset-top,0px); --safe-bottom:env(safe-area-inset-bottom,0px);
+}
+[hidden]{display:none!important}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:var(--sans)}
+body{overscroll-behavior:none}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+.view{position:fixed;inset:0;display:none;flex-direction:column;padding:calc(var(--safe-top) + 14px) 18px calc(var(--safe-bottom) + 14px)}
+.view.on{display:flex}
+
+/* write view */
+#write{background:var(--paper)}
+.meta{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--ink-2);margin-bottom:6px;gap:8px}
+.meta .edit-tag{font-size:13px;background:#fff6;border:1px solid var(--border);border-radius:8px;padding:2px 8px}
+.paper-area{flex:1;overflow:auto;position:relative}
+#prose{width:100%;min-height:100%;border:none;outline:none;resize:none;background:transparent;font-family:var(--serif);font-size:21px;line-height:44px;color:var(--ink);
+  background-image:repeating-linear-gradient(transparent 0 43px,var(--paper-line) 43px 44px);background-attachment:local;padding:0}
+#prose::placeholder{color:var(--ink-3)}
+#poem{display:none}
+#poem.on{display:block}
+#poemTitle{width:100%;border:none;outline:none;background:transparent;text-align:center;font-family:var(--serif);font-size:24px;font-weight:700;color:var(--ink);margin:4px 0 12px;padding:6px 0;border-bottom:1px dashed var(--paper-line)}
+#poemTitle::placeholder{color:var(--ink-3);font-weight:400}
+.bayt{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;position:relative}
+.bayt textarea{width:100%;border:none;outline:none;background:transparent;border-bottom:1px solid var(--border);text-align:center;font-family:var(--serif);font-size:19px;line-height:1.6;color:var(--ink);padding:10px 0 6px;resize:none;overflow:hidden;display:block}
+.bayt textarea::placeholder{color:var(--ink-3)}
+@media screen and (max-width:560px){
+  .bayt{grid-template-columns:1fr;margin-bottom:10px}
+  .bayt textarea:first-child{text-align:right;padding-left:18%}
+  .bayt textarea:last-child{text-align:left;padding-right:18%;border-bottom-style:dashed}
+  #readBody .ptable,#readBody .ptable tbody{display:block;width:100%}
+  #readBody .ptable tr{display:block;margin-bottom:14px}
+  #readBody .ptable td{display:block;width:100%;padding:2px 0}
+  #readBody .ptable td:first-child{text-align:right;padding-left:15%}
+  #readBody .ptable td:last-child{text-align:left;padding-right:15%}
+}
+.add-bayt{display:block;margin:14px auto 0;color:var(--ink-2);font-size:16px;border:1px dashed var(--border);border-radius:10px;padding:8px 16px}
+.poet{text-align:center;color:var(--ink-2);font-size:16px;margin:18px 0 6px;font-family:var(--serif)}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}
+.chip{font-size:15px;color:var(--ink-2);border:1px solid var(--border);border-radius:12px;padding:9px 13px;background:transparent}
+.chip.active{background:var(--ink-2);color:var(--paper)}
+.save{background:var(--brown);color:var(--paper);border-radius:12px;padding:10px 26px;font-size:17px;font-weight:500}
+
+/* sheet */
+.scrim{position:fixed;inset:0;background:#0005;display:none;align-items:flex-end;z-index:20}
+.scrim.on{display:flex}
+.sheet{background:#fff;width:100%;border-radius:22px 22px 0 0;padding:20px 18px calc(var(--safe-bottom) + 18px);animation:up .2s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.5}to{transform:none;opacity:1}}
+.sheet h3{margin:0 0 14px;text-align:center;font-size:19px;font-weight:500}
+.opt{display:flex;align-items:center;gap:10px;width:100%;border-radius:12px;padding:15px;font-size:18px;margin-bottom:10px;text-align:right}
+.opt.diary{background:var(--paper);color:var(--brown)}
+.opt.diwan{background:var(--teal);color:var(--teal-ink)}
+.opt.plain{background:#f3f3f3;color:#333}
+.opt.danger{background:#FCEBEB;color:var(--danger)}
+.hint{font-size:14px;color:var(--gray);text-align:center;margin:4px 0 0}
+.cancel{display:block;margin:6px auto 0;color:var(--gray);font-size:16px;padding:8px}
+
+/* lists */
+.light{background:#fff;color:#222}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px}
+.top h1{margin:0;font-family:var(--serif);font-size:28px;font-weight:700}
+.top h2{margin:0;font-family:var(--serif);font-size:23px;font-weight:700;flex:1;text-align:center}
+.icon-btn{font-size:15px;border:1px solid #ddd;border-radius:10px;padding:8px 12px;color:#444;white-space:nowrap}
+.scroll{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
+.book{display:flex;align-items:center;gap:14px;border:1px solid #e6e6e6;border-radius:14px;padding:14px;margin-bottom:12px;width:100%;text-align:right}
+.cover{width:46px;height:62px;border-radius:4px 8px 8px 4px;flex:none;display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:20px}
+.book .t{font-size:19px;font-weight:500}
+.book .s{font-size:14px;color:var(--gray);margin-top:2px}
+.pdf{font-size:13px;border:1px solid #bbb;border-radius:7px;padding:5px 9px;color:#555;flex:none}
+.banner{background:var(--paper);color:var(--brown);border:1px solid var(--border);border-radius:12px;padding:12px;font-size:15px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.banner button{background:var(--brown);color:var(--paper);border-radius:9px;padding:7px 12px;font-size:14px;flex:none}
+.entry{border-bottom:1px solid #eee;padding:14px 2px;width:100%;text-align:right;display:block}
+.entry .d{font-size:13px;color:var(--gray);margin-bottom:4px;display:flex;justify-content:space-between}
+.entry .x{font-family:var(--serif);font-size:18px;line-height:1.8;color:#222;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.entry .ti{font-family:var(--serif);font-weight:700;font-size:19px}
+.star{color:#BA7517}
+.empty{text-align:center;color:var(--gray);padding:40px 10px;font-size:16px;line-height:1.8}
+.search{width:100%;border:1px solid #e3e3e3;border-radius:12px;padding:10px 12px;font-size:16px;font-family:inherit;margin-bottom:10px;outline:none}
+
+/* reader */
+.read-body{font-family:var(--serif);font-size:21px;line-height:2;white-space:pre-wrap;color:#222}
+.read-title{font-family:var(--serif);font-weight:700;font-size:25px;text-align:center;margin:6px 0 16px}
+.read-date{color:var(--gray);font-size:14px;text-align:center;margin-bottom:12px}
+.ptable{width:100%;border-collapse:collapse;font-family:var(--serif);font-size:20px}
+.ptable td{width:50%;text-align:center;padding:8px 4px;line-height:1.7}
+.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:20px}
+
+.toast{position:fixed;left:50%;bottom:calc(var(--safe-bottom) + 90px);transform:translateX(-50%);background:#333;color:#fff;padding:10px 18px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:40;white-space:nowrap}
+.toast.on{opacity:1}
+
+/* settings */
+.set-row{display:block;width:100%;text-align:right;border:1px solid #e6e6e6;border-radius:12px;padding:14px;margin-bottom:10px;font-size:17px}
+.set-row small{display:block;color:var(--gray);font-size:13px;margin-top:3px}
+
+/* print */
+#print{display:none}
+@media print{
+  @page{size:A5;margin:16mm 14mm}
+  body{background:#fff}
+  .view,.scrim,.toast{display:none!important}
+  #print{display:block;color:#000;font-family:var(--serif)}
+  .p-cover{height:160mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;page-break-after:always}
+  .p-cover h1{font-size:34pt;margin:0 0 10mm}
+  .p-cover p{font-size:16pt;margin:0}
+  .p-entry{page-break-inside:avoid;margin-bottom:10mm}
+  .p-entry.poem{page-break-before:always;page-break-inside:auto}
+  .p-entry.poem:first-of-type{page-break-before:auto}
+  .p-date{font-size:10pt;color:#555;text-align:center;margin-bottom:3mm}
+  .p-title{font-size:18pt;text-align:center;margin:0 0 5mm}
+  .p-text{font-size:13pt;line-height:2;white-space:pre-wrap;text-align:justify}
+  .p-poet{text-align:center;font-size:11pt;color:#444;margin-top:4mm}
+  .p-sep{text-align:center;color:#999;margin:6mm 0}
+  .ptable{font-size:13pt}
+  .ptable td{padding:2mm 1mm}
+}
+</style>
+</head>
+<body>
+
+<!-- WRITE -->
+<section id="write" class="view on">
+  <div class="meta"><span id="dateNow"></span><span id="editTag" class="edit-tag" hidden>تعديل</span><span id="timeNow"></span></div>
+  <div class="paper-area" id="paperArea">
+    <textarea id="prose" placeholder="اكتب هنا..." aria-label="الكتابة"></textarea>
+    <div id="poem">
+      <input id="poemTitle" placeholder="عنوان القصيدة" aria-label="عنوان القصيدة">
+      <div id="abyat"></div>
+      <button class="add-bayt" id="addBayt">+ بيت جديد</button>
+      <p class="poet" id="poetName"></p>
+    </div>
+  </div>
+  <div class="bar">
+    <button class="chip" id="toBooks">الكتب</button>
+    <button class="chip" id="toggleMode">صدر / عجز</button>
+    <button class="save" id="saveBtn">حفظ</button>
+  </div>
+</section>
+
+<!-- BOOKS -->
+<section id="books" class="view light">
+  <div class="top">
+    <button class="icon-btn" id="booksBack">← الكتابة</button>
+    <h1>كتبي</h1>
+    <button class="icon-btn" id="toSettings">الإعدادات</button>
+  </div>
+  <div class="scroll">
+    <div id="backupBanner" class="banner" hidden><span>صار لك فترة ما حفظت نسخة احتياطية</span><button id="bannerBackup">احفظ نسخة</button></div>
+    <div id="bookList"></div>
+  </div>
+</section>
+
+<!-- BOOK -->
+<section id="book" class="view light">
+  <div class="top">
+    <button class="icon-btn" id="bookBack">← كتبي</button>
+    <h2 id="bookTitle"></h2>
+    <button class="icon-btn" id="bookPdf">PDF</button>
+  </div>
+  <input class="search" id="search" placeholder="ابحث في الكتاب" aria-label="بحث">
+  <div class="scroll" id="entryList"></div>
+</section>
+
+<!-- READ -->
+<section id="read" class="view light">
+  <div class="top">
+    <button class="icon-btn" id="readBack">← رجوع</button>
+    <span></span>
+    <button class="icon-btn" id="readMore">خيارات</button>
+  </div>
+  <div class="scroll" id="readBody"></div>
+</section>
+
+<!-- SETTINGS -->
+<section id="settings" class="view light">
+  <div class="top">
+    <button class="icon-btn" id="setBack">← كتبي</button>
+    <h2>الإعدادات</h2>
+    <span style="width:60px"></span>
+  </div>
+  <div class="scroll">
+    <button class="set-row" id="doBackup">حفظ نسخة احتياطية<small id="lastBackup"></small></button>
+    <button class="set-row" id="doRestore">استرجاع من نسخة احتياطية<small>يضيف الكتابات اللي في الملف، وما يحذف شي موجود</small></button>
+    <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+    <button class="set-row" id="setPoet">اسم الشاعر<small id="poetNow"></small></button>
+    <p class="hint" style="margin-top:20px;line-height:1.8">كتاباتك محفوظة في هذا الجهاز فقط.<br>احفظ نسخة احتياطية بين فترة وفترة، وخلها في الملفات أو iCloud.</p>
+  </div>
+</section>
+
+<!-- SHEETS -->
+<div class="scrim" id="saveSheet">
+  <div class="sheet">
+    <h3>وين تحفظها؟</h3>
+    <button class="opt diary" data-book="diary">المذكرات</button>
+    <button class="opt diwan" data-book="diwan">ديوان القصائد</button>
+    <p class="hint">التاريخ والوقت ينحفظون تلقائياً</p>
+    <button class="cancel" data-close>إلغاء</button>
+  </div>
+</div>
+<div class="scrim" id="entrySheet">
+  <div class="sheet">
+    <h3 id="entrySheetTitle">خيارات</h3>
+    <div id="entryOpts"></div>
+    <button class="cancel" data-close>إلغاء</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div id="print"></div>
+
+<script>
+(function(){
+'use strict';
+const $ = s => document.querySelector(s);
+const BOOKS = {
+  diary:{name:'المذكرات', cover:'var(--paper)', ink:'var(--brown)', letter:'م'},
+  diwan:{name:'ديوان القصائد', cover:'var(--teal)', ink:'var(--teal-ink)', letter:'د'},
+  picks:{name:'على رمل الطريق', cover:'var(--violet)', ink:'var(--violet-ink)', letter:'ع'}
+};
+
+/* ---------- storage (IndexedDB, with localStorage fallback) ---------- */
+const DB_NAME='daftari', STORE='kv';
+let dbp=null;
+function openDB(){
+  if(dbp) return dbp;
+  dbp = new Promise((res,rej)=>{
+    if(!('indexedDB' in window)) return rej('no idb');
+    const r = indexedDB.open(DB_NAME,1);
+    r.onupgradeneeded = ()=> r.result.createObjectStore(STORE);
+    r.onsuccess = ()=> res(r.result);
+    r.onerror = ()=> rej(r.error);
+  });
+  return dbp;
+}
+async function kvGet(k){
+  try{ const db=await openDB(); return await new Promise((res,rej)=>{const t=db.transaction(STORE).objectStore(STORE).get(k);t.onsuccess=()=>res(t.result);t.onerror=()=>rej(t.error);}); }
+  catch(e){ try{ const v=localStorage.getItem('daftari:'+k); return v?JSON.parse(v):undefined; }catch(_){ return undefined; } }
+}
+async function kvSet(k,v){
+  try{ localStorage.setItem('daftari:'+k, JSON.stringify(v)); }catch(_){}
+  try{ const db=await openDB(); await new Promise((res,rej)=>{const t=db.transaction(STORE,'readwrite');t.objectStore(STORE).put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error);}); }catch(e){}
+}
+
+let entries=[]; let settings={poet:'رامي بزيع', lastBackup:0};
+async function load(){
+  entries = (await kvGet('entries')) || [];
+  settings = Object.assign(settings, (await kvGet('settings'))||{});
+  if(navigator.storage && navigator.storage.persist){ try{ await navigator.storage.persist(); }catch(_){} }
+}
+const saveAll = ()=> kvSet('entries', entries);
+const saveSettings = ()=> kvSet('settings', settings);
+
+/* ---------- dates (Gregorian, Arabic digits) ---------- */
+const LOC='ar-SA-u-ca-gregory-nu-arab';
+const fDate = d => new Intl.DateTimeFormat(LOC,{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(d);
+const fShort = d => new Intl.DateTimeFormat(LOC,{day:'numeric',month:'long',year:'numeric'}).format(d);
+const fTime = d => new Intl.DateTimeFormat(LOC,{hour:'numeric',minute:'2-digit'}).format(d);
+function tick(){ const ref = editing ? new Date(editing.created) : new Date(); $('#dateNow').textContent=fDate(ref); $('#timeNow').textContent=fTime(ref); }
+
+/* ---------- UI helpers ---------- */
+function show(id){ document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on', v.id===id)); }
+let toastT; function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),1800); }
+function el(tag, cls, text){ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+function openSheet(id){ $(id).classList.add('on'); }
+function closeSheets(){ document.querySelectorAll('.scrim').forEach(s=>s.classList.remove('on')); }
+document.querySelectorAll('.scrim').forEach(s=> s.addEventListener('click', e=>{ if(e.target===s || e.target.hasAttribute('data-close')) closeSheets(); }));
+
+/* ---------- write ---------- */
+let mode='prose'; let editing=null;
+function addBayt(a='',b='', focus=false){
+  const row=el('div','bayt');
+  const i1=el('textarea'); i1.rows=1; i1.placeholder='الصدر'; i1.value=a;
+  const i2=el('textarea'); i2.rows=1; i2.placeholder='العجز'; i2.value=b;
+  i1.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); i2.focus(); }});
+  i2.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); const n=row.nextElementSibling; if(n) n.querySelector('textarea').focus(); else addBayt('','',true); }});
+  [i1,i2].forEach(i=>i.addEventListener('input', ()=>{ grow(i); saveDraft(); }));
+  row.append(i1,i2); $('#abyat').append(row); grow(i1); grow(i2);
+  if(focus) i1.focus();
+}
+function grow(t){ t.style.height='auto'; t.style.height=t.scrollHeight+'px'; }
+window.addEventListener('resize', ()=>document.querySelectorAll('.bayt textarea').forEach(grow));
+function setMode(m){
+  mode=m;
+  $('#prose').style.display = m==='prose'?'block':'none';
+  $('#poem').classList.toggle('on', m==='poem');
+  $('#toggleMode').classList.toggle('active', m==='poem');
+  if(m==='poem' && !$('#abyat').children.length){ addBayt(); addBayt(); }
+  if(m==='poem') requestAnimationFrame(()=>document.querySelectorAll('.bayt textarea').forEach(grow));
+  $('#poetName').textContent = settings.poet;
+}
+function readPoem(){
+  const lines=[...$('#abyat').children].map(r=>{const i=r.querySelectorAll('textarea'); return [i[0].value.trim(), i[1].value.trim()];}).filter(p=>p[0]||p[1]);
+  return {title:$('#poemTitle').value.trim(), lines};
+}
+function clearWrite(){
+  $('#prose').value=''; $('#poemTitle').value=''; $('#abyat').innerHTML='';
+  editing=null; $('#editTag').hidden=true; setMode('prose'); tick();
+  kvSet('draft', null);
+}
+function isEmpty(){ if(mode==='prose') return !$('#prose').value.trim(); const p=readPoem(); return !p.title && !p.lines.length; }
+
+let draftT;
+function saveDraft(){ clearTimeout(draftT); draftT=setTimeout(()=>{ kvSet('draft', {mode, prose:$('#prose').value, poem:readPoem(), editingId: editing?editing.id:null}); },400); }
+$('#prose').addEventListener('input', saveDraft);
+$('#poemTitle').addEventListener('input', saveDraft);
+$('#addBayt').addEventListener('click', ()=>{ addBayt('','',true); saveDraft(); });
+$('#toggleMode').addEventListener('click', ()=>{
+  if(mode==='prose'){
+    const txt=$('#prose').value.trim();
+    if(txt && !$('#abyat').children.length){
+      txt.split('\n').map(s=>s.trim()).filter(Boolean).forEach(l=>{ const parts=l.split(/\s{3,}|\t|\s*\*\s*|\s*…\s*/); addBayt(parts[0]||'', parts.slice(1).join(' ')||''); });
+    }
+    setMode('poem');
+  } else {
+    const p=readPoem();
+    if(p.lines.length && !$('#prose').value.trim()){ $('#prose').value = (p.title?p.title+'\n':'') + p.lines.map(x=>x.join('   ')).join('\n'); }
+    setMode('prose');
+  }
+  saveDraft();
+});
+$('#saveBtn').addEventListener('click', ()=>{
+  if(isEmpty()){ toast('اكتب شي أول'); return; }
+  if(editing){ commit(editing.book); return; }
+  openSheet('#saveSheet');
+});
+document.querySelectorAll('#saveSheet [data-book]').forEach(b=> b.addEventListener('click', ()=>{ closeSheets(); commit(b.dataset.book); }));
+
+function commit(book){
+  const now=Date.now();
+  let data;
+  if(mode==='poem'){ const p=readPoem(); data={kind:'poem', title:p.title, lines:p.lines, text:''}; }
+  else { data={kind:'prose', title:'', lines:[], text:$('#prose').value.replace(/\s+$/,'')}; }
+  if(editing){
+    const e=entries.find(x=>x.id===editing.id);
+    if(e){ Object.assign(e, data, {book, updated:now}); }
+  } else {
+    entries.push(Object.assign({id: now.toString(36)+Math.random().toString(36).slice(2,6), book, created:now, updated:now, pick:false}, data));
+  }
+  saveAll();
+  toast(editing ? 'انحفظ التعديل' : ('انحفظت في '+BOOKS[book].name));
+  clearWrite();
+}
+setInterval(tick, 20000);
+
+/* ---------- books ---------- */
+function bookEntries(key){
+  const list = key==='picks' ? entries.filter(e=>e.book==='diwan' && e.pick) : entries.filter(e=>e.book===key);
+  return list.slice().sort((a,b)=>b.created-a.created);
+}
+function renderBooks(){
+  const L=$('#bookList'); L.innerHTML='';
+  for(const key of ['diary','diwan','picks']){
+    const B=BOOKS[key], list=bookEntries(key);
+    const row=el('button','book');
+    const c=el('div','cover',B.letter); c.style.background=B.cover; c.style.color=B.ink;
+    const mid=el('div'); mid.style.flex='1';
+    mid.append(el('div','t',B.name), el('div','s', list.length ? (new Intl.NumberFormat(LOC).format(list.length)+(key==='diary'?' مذكرة':' قصيدة')+' · آخر إضافة '+fShort(new Date(list[0].created))) : (key==='picks'?'اختر قصائد من الديوان بالنجمة':'لسا فاضي')));
+    const p=el('span','pdf','PDF');
+    p.addEventListener('click', ev=>{ ev.stopPropagation(); printBook(key); });
+    row.append(c,mid,p);
+    row.addEventListener('click', ()=>openBook(key));
+    L.append(row);
+  }
+  const oldest = entries.length ? Math.min(...entries.map(e=>e.created)) : Date.now();
+  const stale = entries.length && (Date.now()-Math.max(settings.lastBackup||0, oldest) > 7*864e5);
+  $('#backupBanner').hidden = !stale;
+}
+$('#toBooks').addEventListener('click', ()=>{ renderBooks(); show('books'); });
+$('#booksBack').addEventListener('click', ()=>show('write'));
+$('#bannerBackup').addEventListener('click', backup);
+
+let curBook='diary';
+function openBook(key){ curBook=key; $('#bookTitle').textContent=BOOKS[key].name; $('#search').value=''; renderEntries(); show('book'); }
+function entryText(e){ return e.kind==='poem' ? e.lines.map(l=>l.join('   ')).join('\n') : e.text; }
+function renderEntries(){
+  const q=$('#search').value.trim();
+  const L=$('#entryList'); L.innerHTML='';
+  let list=bookEntries(curBook);
+  if(q) list=list.filter(e=> (e.title+' '+entryText(e)).includes(q));
+  if(!list.length){
+    L.append(el('div','empty', q ? 'ما لقيت شي' : curBook==='picks' ? 'افتح أي قصيدة في الديوان واضغط «أضف لعلى رمل الطريق»' : 'لسا ما كتبت شي هنا. ارجع للورقة واكتب أول شي.'));
+    return;
+  }
+  for(const e of list){
+    const b=el('button','entry');
+    const d=el('div','d'); d.append(el('span',null,fDate(new Date(e.created))), el('span',null,fTime(new Date(e.created))));
+    b.append(d);
+    if(e.title){ const t=el('div','ti',e.title); if(e.pick && curBook!=='picks'){ t.append(el('span','star',' ★')); } b.append(t); }
+    b.append(el('div','x', entryText(e)));
+    b.addEventListener('click', ()=>openEntry(e.id));
+    L.append(b);
+  }
+}
+$('#search').addEventListener('input', renderEntries);
+$('#bookBack').addEventListener('click', ()=>{ renderBooks(); show('books'); });
+$('#bookPdf').addEventListener('click', ()=>printBook(curBook));
+
+/* ---------- read one entry ---------- */
+let curEntry=null;
+function poemTable(lines){
+  const t=el('table','ptable');
+  for(const [a,b] of lines){ const tr=el('tr'); tr.append(el('td',null,a), el('td',null,b)); t.append(tr); }
+  return t;
+}
+function openEntry(id){
+  const e=entries.find(x=>x.id===id); if(!e) return; curEntry=e;
+  const R=$('#readBody'); R.innerHTML='';
+  const rd=el('div','read-date'); rd.append(el('span',null,fDate(new Date(e.created))), el('span',null,'  ·  '), el('span',null,fTime(new Date(e.created)))); rd.style.whiteSpace='pre'; R.append(rd);
+  if(e.title) R.append(el('div','read-title', e.title));
+  if(e.kind==='poem'){ R.append(poemTable(e.lines)); }
+  else R.append(el('div','read-body', e.text));
+  if(e.book==='diwan') R.append(el('p','poet', settings.poet));
+  show('read');
+}
+$('#readBack').addEventListener('click', ()=>{ renderEntries(); show('book'); });
+$('#readMore').addEventListener('click', ()=>{
+  const e=curEntry; if(!e) return;
+  const O=$('#entryOpts'); O.innerHTML='';
+  const add=(label,cls,fn)=>{ const b=el('button','opt '+cls,label); b.addEventListener('click',()=>{ closeSheets(); fn(); }); O.append(b); };
+  add('تعديل','plain', ()=>startEdit(e));
+  if(e.book==='diwan') add(e.pick?'شيلها من «على رمل الطريق»':'أضف لـ«على رمل الطريق»','diwan', ()=>{ e.pick=!e.pick; saveAll(); toast(e.pick?'انضافت للمختارات':'انشالت من المختارات'); openEntry(e.id); });
+  add(e.book==='diary'?'انقلها للديوان':'انقلها للمذكرات','plain', ()=>{ e.book = e.book==='diary'?'diwan':'diary'; if(e.book==='diary') e.pick=false; saveAll(); toast('انتقلت إلى '+BOOKS[e.book].name); renderEntries(); show('book'); });
+  add('حذف','danger', ()=>{ if(confirm('متأكد تبي تحذفها؟ ما ترجع.')){ entries=entries.filter(x=>x.id!==e.id); saveAll(); toast('انحذفت'); renderEntries(); show('book'); } });
+  openSheet('#entrySheet');
+});
+function startEdit(e){
+  clearWrite();
+  editing={id:e.id, book:e.book, created:e.created};
+  $('#editTag').hidden=false;
+  if(e.kind==='poem'){ $('#poemTitle').value=e.title; $('#abyat').innerHTML=''; e.lines.forEach(l=>addBayt(l[0],l[1])); setMode('poem'); }
+  else { $('#prose').value=e.text; setMode('prose'); }
+  tick(); show('write');
+}
+
+/* ---------- PDF (print) ---------- */
+function printBook(key){
+  const list=bookEntries(key).slice();
+  if(!list.length){ toast('الكتاب فاضي'); return; }
+  const P=$('#print'); P.innerHTML='';
+  const cov=el('div','p-cover'); cov.append(el('h1',null,BOOKS[key].name)); cov.append(el('p',null,settings.poet)); P.append(cov);
+  list.forEach((e,i)=>{
+    const box=el('div','p-entry'+(e.kind==='poem'||key!=='diary'?' poem':''));
+    box.append(el('div','p-date', fDate(new Date(e.created))));
+    if(e.title) box.append(el('h2','p-title', e.title));
+    if(e.kind==='poem') box.append(poemTable(e.lines)); else box.append(el('div','p-text', e.text));
+    if(key!=='diary') box.append(el('div','p-poet', settings.poet));
+    P.append(box);
+    if(key==='diary' && i<list.length-1) P.append(el('div','p-sep','❖'));
+  });
+  const old=document.title; document.title=BOOKS[key].name;
+  setTimeout(()=>{ window.print(); setTimeout(()=>{document.title=old;},500); },100);
+}
+
+/* ---------- backup / restore ---------- */
+async function backup(){
+  const data={app:'daftari', version:1, exported:Date.now(), settings:{poet:settings.poet}, entries};
+  const stamp=new Date().toISOString().slice(0,10);
+  const name='daftari-backup-'+stamp+'.json';
+  const blob=new Blob([JSON.stringify(data,null,1)],{type:'application/json'});
+  let done=false;
+  try{
+    const file=new File([blob],name,{type:'application/json'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:name}); done=true; }
+  }catch(err){ if(err && err.name==='AbortError') return; }
+  if(!done){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.append(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},1000); }
+  settings.lastBackup=Date.now(); saveSettings(); renderSettings(); renderBooks(); toast('انحفظت النسخة');
+}
+$('#doBackup').addEventListener('click', backup);
+$('#doRestore').addEventListener('click', ()=>$('#restoreFile').click());
+$('#restoreFile').addEventListener('change', async ev=>{
+  const f=ev.target.files[0]; ev.target.value=''; if(!f) return;
+  try{
+    const data=JSON.parse(await f.text());
+    if(!data || !Array.isArray(data.entries)) throw 0;
+    const have=new Set(entries.map(e=>e.id)); let n=0;
+    for(const e of data.entries){
+      if(!e || typeof e.id!=='string' || have.has(e.id) || !BOOKS[e.book]) continue;
+      entries.push({id:e.id, book:e.book, kind:e.kind==='poem'?'poem':'prose', title:String(e.title||''), text:String(e.text||''), lines:Array.isArray(e.lines)?e.lines.map(l=>[String(l[0]||''),String(l[1]||'')]):[], created:+e.created||Date.now(), updated:+e.updated||Date.now(), pick:!!e.pick});
+      n++;
+    }
+    saveAll(); renderBooks(); toast(n ? ('انضافت '+new Intl.NumberFormat(LOC).format(n)+' كتابة') : 'كل اللي في الملف موجود');
+  }catch(_){ toast('الملف هذا مو نسخة من دفتري'); }
+});
+function renderSettings(){
+  $('#lastBackup').textContent = settings.lastBackup ? ('آخر نسخة: '+fShort(new Date(settings.lastBackup))) : 'ما حفظت نسخة للحين';
+  $('#poetNow').textContent = settings.poet;
+}
+$('#setPoet').addEventListener('click', ()=>{ const v=prompt('اسم الشاعر اللي يطلع تحت القصايد', settings.poet); if(v && v.trim()){ settings.poet=v.trim(); saveSettings(); renderSettings(); $('#poetName').textContent=settings.poet; } });
+$('#toSettings').addEventListener('click', ()=>{ renderSettings(); show('settings'); });
+$('#setBack').addEventListener('click', ()=>{ renderBooks(); show('books'); });
+
+/* ---------- start ---------- */
+(async function init(){
+  await load();
+  const d=await kvGet('draft');
+  if(d){
+    if(d.editingId){ const e=entries.find(x=>x.id===d.editingId); if(e){ editing={id:e.id, book:e.book, created:e.created}; $('#editTag').hidden=false; } }
+    $('#prose').value=d.prose||'';
+    if(d.poem){ $('#poemTitle').value=d.poem.title||''; (d.poem.lines||[]).forEach(l=>addBayt(l[0],l[1])); }
+    setMode(d.mode==='poem'?'poem':'prose');
+  } else setMode('prose');
+  tick();
+  if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+})();
+})();
+</script>
+</body>
+</html>
