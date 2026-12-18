@@ -96,6 +96,10 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 .entry .d{font-size:13px;color:var(--gray);margin-bottom:4px;display:flex;justify-content:space-between}
 .entry .x{font-family:var(--serif);font-size:18px;line-height:1.8;color:#222;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
 .entry .ti{font-family:var(--serif);font-weight:700;font-size:19px}
+.read-note{color:var(--gray);font-size:14px;text-align:center;margin:-6px 0 14px}
+.read-foot{color:#666;font-size:14px;line-height:1.9;border-top:1px solid #eee;margin-top:18px;padding-top:10px;white-space:pre-line;text-align:center}
+.read-body p{margin:0 0 12px}
+.ptable td.one{text-align:center!important;padding:6px 0!important;color:#555;font-size:.9em}
 .star{color:#BA7517}
 .empty{text-align:center;color:var(--gray);padding:40px 10px;font-size:16px;line-height:1.8}
 .search{width:100%;border:1px solid #e3e3e3;border-radius:12px;padding:10px 12px;font-size:16px;font-family:inherit;margin-bottom:10px;outline:none}
@@ -133,6 +137,9 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
   .p-text{font-size:13pt;line-height:2;white-space:pre-wrap;text-align:justify}
   .p-poet{text-align:center;font-size:11pt;color:#444;margin-top:4mm}
   .p-sep{text-align:center;color:#999;margin:6mm 0}
+  .p-text p{margin:0 0 3mm}
+  .p-note{font-size:9.5pt;color:#555;text-align:center;white-space:pre-line;margin-top:3mm}
+  .ptable td.one{text-align:center}
   .ptable{font-size:13pt}
   .ptable td{padding:2mm 1mm}
 }
@@ -277,6 +284,8 @@ const LOC='ar-SA-u-ca-gregory-nu-arab';
 const fDate = d => new Intl.DateTimeFormat(LOC,{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(d);
 const fShort = d => new Intl.DateTimeFormat(LOC,{day:'numeric',month:'long',year:'numeric'}).format(d);
 const fTime = d => new Intl.DateTimeFormat(LOC,{hour:'numeric',minute:'2-digit'}).format(d);
+function entryDate(e){ return e.dateLabel ? e.dateLabel : fDate(new Date(e.created)); }
+function entryTime(e){ return (e.notime||e.dateLabel) ? '' : fTime(new Date(e.created)); }
 function tick(){ const ref = editing ? new Date(editing.created) : new Date(); $('#dateNow').textContent=fDate(ref); $('#timeNow').textContent=fTime(ref); }
 
 /* ---------- UI helpers ---------- */
@@ -367,6 +376,7 @@ setInterval(tick, 20000);
 /* ---------- books ---------- */
 function bookEntries(key){
   const list = key==='picks' ? entries.filter(e=>e.book==='diwan' && e.pick) : entries.filter(e=>e.book===key);
+  if(key==='picks') return list.slice().sort((a,b)=>(a.pickOrder??0)-(b.pickOrder??0) || b.created-a.created);
   return list.slice().sort((a,b)=>b.created-a.created);
 }
 function renderBooks(){
@@ -383,8 +393,7 @@ function renderBooks(){
     row.addEventListener('click', ()=>openBook(key));
     L.append(row);
   }
-  const oldest = entries.length ? Math.min(...entries.map(e=>e.created)) : Date.now();
-  const stale = entries.length && (Date.now()-Math.max(settings.lastBackup||0, oldest) > 7*864e5);
+  const stale = entries.length && (Date.now()-Math.max(settings.lastBackup||0, settings.since||0) > 7*864e5);
   $('#backupBanner').hidden = !stale;
 }
 $('#toBooks').addEventListener('click', ()=>{ renderBooks(); show('books'); });
@@ -393,7 +402,7 @@ $('#bannerBackup').addEventListener('click', backup);
 
 let curBook='diary';
 function openBook(key){ curBook=key; $('#bookTitle').textContent=BOOKS[key].name; $('#search').value=''; renderEntries(); show('book'); }
-function entryText(e){ return e.kind==='poem' ? e.lines.map(l=>l.join('   ')).join('\n') : e.text; }
+function entryText(e){ return e.kind==='poem' ? e.lines.map(l=>l.filter(Boolean).join('   ')).join('\n') : (e.text||'').replace(/ ✽ /g,'   '); }
 function renderEntries(){
   const q=$('#search').value.trim();
   const L=$('#entryList'); L.innerHTML='';
@@ -405,7 +414,7 @@ function renderEntries(){
   }
   for(const e of list){
     const b=el('button','entry');
-    const d=el('div','d'); d.append(el('span',null,fDate(new Date(e.created))), el('span',null,fTime(new Date(e.created))));
+    const d=el('div','d'); d.append(el('span',null,entryDate(e)), el('span',null,entryTime(e)));
     b.append(d);
     if(e.title){ const t=el('div','ti',e.title); if(e.pick && curBook!=='picks'){ t.append(el('span','star',' ★')); } b.append(t); }
     b.append(el('div','x', entryText(e)));
@@ -421,17 +430,33 @@ $('#bookPdf').addEventListener('click', ()=>printBook(curBook));
 let curEntry=null;
 function poemTable(lines){
   const t=el('table','ptable');
-  for(const [a,b] of lines){ const tr=el('tr'); tr.append(el('td',null,a), el('td',null,b)); t.append(tr); }
+  for(const [a,b] of lines){ const tr=el('tr'); if(b){ tr.append(el('td',null,a), el('td',null,b)); } else { const td=el('td','one',a); td.colSpan=2; tr.append(td); } t.append(tr); }
   return t;
+}
+function proseBlock(text, cls){
+  const box=el('div',cls); let rows=null;
+  for(const line of String(text||'').split('\n')){
+    if(line.includes(' ✽ ')){
+      if(!rows){ rows=[]; }
+      rows.push(line.split(' ✽ ').map(s=>s.trim()).slice(0,2));
+      continue;
+    }
+    if(rows){ box.append(poemTable(rows)); rows=null; }
+    if(line.trim()) box.append(el('p',null,line));
+  }
+  if(rows) box.append(poemTable(rows));
+  return box;
 }
 function openEntry(id){
   const e=entries.find(x=>x.id===id); if(!e) return; curEntry=e;
   const R=$('#readBody'); R.innerHTML='';
-  const rd=el('div','read-date'); rd.append(el('span',null,fDate(new Date(e.created))), el('span',null,'  ·  '), el('span',null,fTime(new Date(e.created)))); rd.style.whiteSpace='pre'; R.append(rd);
+  const rd=el('div','read-date'); rd.append(el('span',null,entryDate(e))); const tm=entryTime(e); if(tm){ rd.append(el('span',null,'  ·  '), el('span',null,tm)); } rd.style.whiteSpace='pre'; R.append(rd);
+  if(e.note && e.book==='diary') R.append(el('div','read-note', e.note));
   if(e.title) R.append(el('div','read-title', e.title));
   if(e.kind==='poem'){ R.append(poemTable(e.lines)); }
-  else R.append(el('div','read-body', e.text));
+  else R.append(proseBlock(e.text,'read-body'));
   if(e.book==='diwan') R.append(el('p','poet', settings.poet));
+  if(e.note && e.book!=='diary') R.append(el('div','read-foot', e.note));
   show('read');
 }
 $('#readBack').addEventListener('click', ()=>{ renderEntries(); show('book'); });
@@ -440,7 +465,7 @@ $('#readMore').addEventListener('click', ()=>{
   const O=$('#entryOpts'); O.innerHTML='';
   const add=(label,cls,fn)=>{ const b=el('button','opt '+cls,label); b.addEventListener('click',()=>{ closeSheets(); fn(); }); O.append(b); };
   add('تعديل','plain', ()=>startEdit(e));
-  if(e.book==='diwan') add(e.pick?'شيلها من «على رمل الطريق»':'أضف لـ«على رمل الطريق»','diwan', ()=>{ e.pick=!e.pick; saveAll(); toast(e.pick?'انضافت للمختارات':'انشالت من المختارات'); openEntry(e.id); });
+  if(e.book==='diwan') add(e.pick?'شيلها من «على رمل الطريق»':'أضف لـ«على رمل الطريق»','diwan', ()=>{ e.pick=!e.pick; if(e.pick){ const os=entries.filter(x=>x.pick&&x!==e).map(x=>x.pickOrder??0); e.pickOrder=os.length?Math.min(...os)-1:0; } saveAll(); toast(e.pick?'انضافت للمختارات':'انشالت من المختارات'); openEntry(e.id); });
   add(e.book==='diary'?'انقلها للديوان':'انقلها للمذكرات','plain', ()=>{ e.book = e.book==='diary'?'diwan':'diary'; if(e.book==='diary') e.pick=false; saveAll(); toast('انتقلت إلى '+BOOKS[e.book].name); renderEntries(); show('book'); });
   add('حذف','danger', ()=>{ if(confirm('متأكد تبي تحذفها؟ ما ترجع.')){ entries=entries.filter(x=>x.id!==e.id); saveAll(); toast('انحذفت'); renderEntries(); show('book'); } });
   openSheet('#entrySheet');
@@ -457,15 +482,17 @@ function startEdit(e){
 /* ---------- PDF (print) ---------- */
 function printBook(key){
   const list=bookEntries(key).slice();
+  if(key==='diary') list.reverse();
   if(!list.length){ toast('الكتاب فاضي'); return; }
   const P=$('#print'); P.innerHTML='';
   const cov=el('div','p-cover'); cov.append(el('h1',null,BOOKS[key].name)); cov.append(el('p',null,settings.poet)); P.append(cov);
   list.forEach((e,i)=>{
     const box=el('div','p-entry'+(e.kind==='poem'||key!=='diary'?' poem':''));
-    box.append(el('div','p-date', fDate(new Date(e.created))));
+    box.append(el('div','p-date', entryDate(e) + (e.note && key==='diary' ? ' · '+e.note : '')));
     if(e.title) box.append(el('h2','p-title', e.title));
-    if(e.kind==='poem') box.append(poemTable(e.lines)); else box.append(el('div','p-text', e.text));
+    if(e.kind==='poem') box.append(poemTable(e.lines)); else box.append(proseBlock(e.text,'p-text'));
     if(key!=='diary') box.append(el('div','p-poet', settings.poet));
+    if(e.note && key!=='diary') box.append(el('div','p-note', e.note));
     P.append(box);
     if(key==='diary' && i<list.length-1) P.append(el('div','p-sep','❖'));
   });
@@ -497,9 +524,12 @@ $('#restoreFile').addEventListener('change', async ev=>{
     const have=new Set(entries.map(e=>e.id)); let n=0;
     for(const e of data.entries){
       if(!e || typeof e.id!=='string' || have.has(e.id) || !BOOKS[e.book]) continue;
-      entries.push({id:e.id, book:e.book, kind:e.kind==='poem'?'poem':'prose', title:String(e.title||''), text:String(e.text||''), lines:Array.isArray(e.lines)?e.lines.map(l=>[String(l[0]||''),String(l[1]||'')]):[], created:+e.created||Date.now(), updated:+e.updated||Date.now(), pick:!!e.pick});
+      const r={id:e.id, book:e.book, kind:e.kind==='poem'?'poem':'prose', title:String(e.title||''), text:String(e.text||''), lines:Array.isArray(e.lines)?e.lines.map(l=>[String(l[0]||''),String(l[1]||'')]):[], created:+e.created||Date.now(), updated:+e.updated||Date.now(), pick:!!e.pick};
+      if(e.note) r.note=String(e.note); if(e.dateLabel) r.dateLabel=String(e.dateLabel); if(e.notime) r.notime=true; if(Number.isFinite(+e.pickOrder) && e.pickOrder!=null) r.pickOrder=+e.pickOrder;
+      entries.push(r);
       n++;
     }
+    settings.lastBackup=Date.now(); saveSettings(); renderSettings();
     saveAll(); renderBooks(); toast(n ? ('انضافت '+new Intl.NumberFormat(LOC).format(n)+' كتابة') : 'كل اللي في الملف موجود');
   }catch(_){ toast('الملف هذا مو نسخة من دفتري'); }
 });
@@ -514,6 +544,7 @@ $('#setBack').addEventListener('click', ()=>{ renderBooks(); show('books'); });
 /* ---------- start ---------- */
 (async function init(){
   await load();
+  if(!settings.since){ settings.since=Date.now(); saveSettings(); }
   const d=await kvGet('draft');
   if(d){
     if(d.editingId){ const e=entries.find(x=>x.id===d.editingId); if(e){ editing={id:e.id, book:e.book, created:e.created}; $('#editTag').hidden=false; } }
